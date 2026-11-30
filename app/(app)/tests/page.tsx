@@ -9,6 +9,8 @@ import { ThumbGrid } from "@/components/Thumb";
 import { Empty, ErrorBox, PageTitle, Ring, SubjectChip, Tabs } from "@/components/ui";
 import { useTodo } from "@/lib/todo";
 import Lightbox from "@/components/Lightbox";
+import LiveCameraSender from "@/components/LiveCameraSender";
+import LiveViewer from "@/components/LiveViewer";
 import ExamGuard, { enterExam, leaveExam, fullscreenSupported, eventLabel } from "@/components/ExamGuard";
 
 type T = { id: string; subject: string; title: string; test_date: string; test_time: string | null; paper_ready: boolean; syllabus: string; syllabus_files: string[]; remarks: string; marks_obtained: number | null; max_marks: number | null; file_paths: string[] };
@@ -29,6 +31,9 @@ export default function Tests() {
   const [ansEdit, setAnsEdit] = useState<string | null>(null);
   const [keep, setKeep] = useState<string[]>([]);
   const [examFor, setExamFor] = useState<string | null>(null);   // test whose paper is open in exam mode
+  const [cam, setCam] = useState<MediaStream | null>(null);      // Kashika's camera while the exam is open
+  const [camAsk, setCamAsk] = useState<string | null>(null);      // test waiting for the camera to be allowed
+  const [watch, setWatch] = useState<string | null>(null);       // ma'am / parent watching this test live
   const [events, setEvents] = useState<Record<string, { event: string; created_at: string }[]>>({});
   const [tick, setTick] = useState(0); // re-check the clock every 20s so "Open" switches on by itself
 
@@ -103,8 +108,18 @@ export default function Tests() {
     } catch (x) { setErr((x as Error).message); }
     setBusy(null);
   }
-  async function startExam(t: T) { await enterExam(); setExamFor(t.id); }
-  async function finishExam() { setExamFor(null); await leaveExam(); load(); }
+  async function startExam(t: T) {
+    await enterExam();                       // full screen first (it needs the tap)
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } }, audio: false });
+      setCam(s); setCamAsk(null); setExamFor(t.id);
+    } catch { await leaveExam(); setCamAsk(t.id); }
+  }
+  async function startWithoutCamera(t: T) {
+    void supabase.from("exam_events").insert({ ref_kind: "test", ref_id: t.id, event: "camera_off" }).then(() => {}, () => {});
+    await enterExam(); setCamAsk(null); setExamFor(t.id);
+  }
+  async function finishExam() { cam?.getTracks().forEach((x) => x.stop()); setCam(null); setExamFor(null); await leaveExam(); load(); }
   async function removeChecked(t: T, p: string) {
     if (!confirm("Remove this photo?")) return;
     await supabase.from("tests").update({ file_paths: t.file_paths.filter((x) => x !== p) }).eq("id", t.id);
@@ -246,17 +261,29 @@ export default function Tests() {
                   ? <ThumbGrid paths={paper.file_paths} label="Paper" title={`${t.title} · test paper`} />
                   : (<>
                     <button onClick={() => startExam(t)} className="btn btn-primary btn-big">📖 {ans ? "Open test paper again" : "Start test — open paper"}</button>
+                    {camAsk === t.id && (
+                      <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3 space-y-2 text-sm">
+                        <div className="font-extrabold">📷 Please turn on the camera</div>
+                        <p>Ma&apos;am watches the test live through your camera (video only, no sound). Tap <b>Allow</b> when the phone asks, then try again.</p>
+                        <div className="flex gap-2"><button onClick={() => startExam(t)} className="btn btn-primary flex-1 !py-2">Try again</button><button onClick={() => startWithoutCamera(t)} className="btn btn-ghost !py-2 text-xs">My camera isn&apos;t working</button></div>
+                      </div>
+                    )}
                     <p className="text-xs text-slate-500">The paper opens in full screen. Please do not switch apps or tabs, or press back: ma&apos;am will see if you leave. Write your answers on paper, then tap <b>I&apos;m done</b> and upload photos of your answer sheet below.{!fullscreenSupported() && " (Full screen is not available on this phone, but leaving the page is still noted.)"}</p></>)}
               </>)
                 : <p className="text-sm text-slate-600">Ma&apos;am has not uploaded the paper yet. Please wait. ⏳</p>}
             </div>
           )}
 
+          {examFor === t.id && paper && cam && <LiveCameraSender testId={t.id} stream={cam} />}
           {examFor === t.id && paper && (
             <ExamGuard kind="test" refId={t.id} container={false}>
               <Lightbox paths={paper.file_paths} title={`${t.title} · test paper`} noOpen finishLabel="✅ I'm done — go upload my answers" onClose={finishExam} />
             </ExamGuard>
           )}
+          {(isTeacher || me.role === "parent") && started && !isPast && (
+            <button onClick={() => setWatch(t.id)} className="btn btn-red btn-big">👀 Watch Kashika live</button>
+          )}
+          {watch === t.id && <LiveViewer testId={t.id} title={t.title} onClose={() => setWatch(null)} />}
           {(isTeacher || me.role === "parent") && (events[t.id]?.length ?? 0) > 0 && (
             <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-sm"><b>⚠️ Kashika left the test screen {events[t.id].length} time{events[t.id].length > 1 ? "s" : ""}:</b> {events[t.id].map((e) => `${eventLabel(e.event)} (${new Date(e.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`).join(" · ")}</div>
           )}

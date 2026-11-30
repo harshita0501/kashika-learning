@@ -15,6 +15,7 @@ export const fullscreenSupported = () => typeof document !== "undefined" && !!do
 
 const LABEL: Record<string, string> = {
   exited_fullscreen: "left full screen", switched_tab: "switched to another tab or app", left_window: "left the window", pressed_back: "pressed the back button",
+  camera_stopped: "turned the camera off", camera_off: "started the test without a camera",
 };
 export const eventLabel = (e: string) => LABEL[e] ?? e;
 
