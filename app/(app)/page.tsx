@@ -6,6 +6,7 @@ import { useMe } from "@/lib/session";
 import { useTodo } from "@/lib/todo";
 import { loadStats, type Stats } from "@/lib/stats";
 import TodoModal from "@/components/TodoModal";
+import { ExtraClassHome } from "@/components/ExtraClasses";
 import { Ring, SubjectChip } from "@/components/ui";
 
 type Test = { id: string; subject: string; title: string; test_date: string };
@@ -96,6 +97,8 @@ export default function Home() {
       ) : (
         <div className="card p-4 text-sm text-slate-600 fade-up">🎥 Zoom link not set yet.{me.role === "teacher" && <> <Link href="/settings" className="font-bold text-violet-600 underline">Add it in Settings</Link>.</>}</div>
       )}
+
+      <ExtraClassHome zoom={zoom} />
 
       {/* To do */}
       {todo.items.length > 0 && (

@@ -5,13 +5,14 @@ export type Stats = { streak: number; stars: number; monthPct: number | null; pr
 
 export async function loadStats(): Promise<Stats> {
   const t = today();
-  const [att, qa, sa, subs, ts, fk] = await Promise.all([
+  const [att, qa, sa, subs, ts, fk, ex] = await Promise.all([
     supabase.from("attendance").select("day, status").order("day", { ascending: false }),
     supabase.from("quiz_attempts").select("score, total"),
     supabase.from("speaking_attempts").select("task_id, ai_score, teacher_score, created_at").order("created_at", { ascending: false }),
     supabase.from("submissions").select("status"),
     supabase.from("tests").select("marks_obtained, max_marks"),
     supabase.from("flashcard_progress").select("card_id").eq("known", true),
+    supabase.from("extra_classes").select("day, status").gte("day", t.slice(0, 8) + "01").not("status", "is", null),
   ]);
 
   let streak = 0;
@@ -20,8 +21,9 @@ export async function loadStats(): Promise<Stats> {
     if (r.status === "present") streak++; else break;
   }
   const month = (att.data ?? []).filter((r) => r.day >= t.slice(0, 8) + "01" && r.status !== "holiday");
-  const present = month.filter((r) => r.status === "present").length;
-  const absent = month.length - present;
+  const extra = ex.data ?? [];
+  const present = month.filter((r) => r.status === "present").length + extra.filter((r) => r.status === "present").length;
+  const absent = month.length - month.filter((r) => r.status === "present").length + extra.filter((r) => r.status === "absent").length;
 
   const seen = new Set<string>();
   let speakStars = 0, bestSpeak = 0;
@@ -51,5 +53,5 @@ export async function loadStats(): Promise<Stats> {
   const words = fk.data?.length ?? 0;
   badges.push({ id: "w10", icon: "🃏", name: "Word wizard", hint: "Learn 10 flashcard words", earned: words >= 10 });
   const level = Math.floor(stars / 25) + 1;
-  return { streak, stars, monthPct: month.length ? Math.round((present / month.length) * 100) : null, present, absent, badges, level, levelProgress: (stars % 25) / 25 };
+  return { streak, stars, monthPct: present + absent ? Math.round((present / (present + absent)) * 100) : null, present, absent, badges, level, levelProgress: (stars % 25) / 25 };
 }

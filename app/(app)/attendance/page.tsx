@@ -4,6 +4,7 @@ import { supabase, today } from "@/lib/supabase";
 import { useMe } from "@/lib/session";
 import type { AttStatus } from "@/lib/constants";
 import { Ring, PageTitle } from "@/components/ui";
+import { ExtraClassMonth, type Extra } from "@/components/ExtraClasses";
 
 const STYLE: Record<AttStatus, string> = {
   present: "bg-gradient-to-br from-emerald-400 to-green-500 text-white shadow-md shadow-emerald-300/60",
@@ -18,6 +19,7 @@ export default function Attendance() {
   const [cursor, setCursor] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
   const [rows, setRows] = useState<Record<string, AttStatus>>({});
   const [streak, setStreak] = useState(0);
+  const [extras, setExtras] = useState<Extra[]>([]);
 
   const load = useCallback(async () => {
     const from = `${cursor.y}-${pad(cursor.m + 1)}-01`;
@@ -44,8 +46,8 @@ export default function Attendance() {
   const first = new Date(cursor.y, cursor.m, 1).getDay();
   const days = new Date(cursor.y, cursor.m + 1, 0).getDate();
   const vals = Object.values(rows);
-  const present = vals.filter((v) => v === "present").length;
-  const absent = vals.filter((v) => v === "absent").length;
+  const present = vals.filter((v) => v === "present").length + extras.filter((x) => x.status === "present").length;
+  const absent = vals.filter((v) => v === "absent").length + extras.filter((x) => x.status === "absent").length;
   const holiday = vals.filter((v) => v === "holiday").length;
   const pct = present + absent ? Math.round((present / (present + absent)) * 100) : null;
   const shift = (d: number) => setCursor((c) => { const x = new Date(c.y, c.m + d, 1); return { y: x.getFullYear(), m: x.getMonth() }; });
@@ -85,16 +87,20 @@ export default function Attendance() {
               <button key={day} onClick={() => tap(day)} disabled={me.role !== "teacher"}
                 className={`aspect-square rounded-2xl text-sm font-extrabold transition active:scale-90 ${st ? STYLE[st] : "bg-slate-50 text-slate-600"} ${day === t ? "ring-2 ring-violet-500 ring-offset-2" : ""}`}>
                 {i + 1}
+                {extras.some((x) => x.day === day) && <span className="block text-[8px] leading-none -mt-0.5">🌙</span>}
               </button>
             );
           })}
         </div>
       </div>
 
+      <ExtraClassMonth from={`${cursor.y}-${pad(cursor.m + 1)}-01`} to={`${cursor.y}-${pad(cursor.m + 1)}-${pad(days)}`} onChange={setExtras} />
+
       <div className="flex flex-wrap gap-2 text-xs font-bold">
         <span className="chip bg-emerald-100 text-emerald-800">● Present</span>
         <span className="chip bg-rose-100 text-rose-800">● Absent</span>
         <span className="chip bg-amber-100 text-amber-800">● Holiday</span>
+        <span className="chip bg-indigo-100 text-indigo-800">🌙 Extra class</span>
         {me.role === "teacher" && <span className="text-slate-500 self-center">Tap a date: Present → Absent → Holiday → clear</span>}
       </div>
     </div>
